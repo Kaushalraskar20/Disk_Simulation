@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Disk Scheduling Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --bg2: #111827;
+    --bg3: #1a2235;
+    --border: rgba(99,179,237,0.15);
+    --border2: rgba(99,179,237,0.3);
+    --accent: #63b3ed;
+    --accent2: #f6ad55;
+    --accent3: #68d391;
+    --danger: #fc8181;
+    --text: #e2e8f0;
+    --text2: #94a3b8;
+    --text3: #4a5568;
+    --mono: 'Space Mono', monospace;
+    --display: 'Syne', sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* GRID BG */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(99,179,237,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(99,179,237,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrap { position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+
+  /* HEADER */
+  header { text-align: center; margin-bottom: 3rem; }
+  .badge {
+    display: inline-block;
+    font-size: 10px;
+    letter-spacing: .15em;
+    text-transform: uppercase;
+    color: var(--accent);
+    border: 1px solid var(--border2);
+    padding: 4px 14px;
+    border-radius: 999px;
+    margin-bottom: 1rem;
+    background: rgba(99,179,237,0.07);
+  }
+  h1 {
+    font-family: var(--display);
+    font-size: clamp(2rem, 5vw, 3.5rem);
+    font-weight: 800;
+    line-height: 1.1;
+    background: linear-gradient(135deg, #e2e8f0 30%, #63b3ed 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: .5rem;
+  }
+  .subtitle { font-size: 13px; color: var(--text2); letter-spacing: .03em; }
+
+  /* TABS */
+  .algo-tabs {
+    display: flex;
+    gap: .5rem;
+    margin-bottom: 2rem;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: .4rem;
+    flex-wrap: wrap;
+  }
+  .algo-tab {
+    flex: 1;
+    min-width: 120px;
+    padding: .6rem 1rem;
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    color: var(--text2);
+    font-family: var(--mono);
+    font-size: 13px;
+    cursor: pointer;
+    transition: all .2s;
+    text-align: center;
+    letter-spacing: .03em;
+  }
+  .algo-tab:hover { color: var(--text); background: var(--bg3); }
+  .algo-tab.active {
+    background: var(--accent);
+    color: #0a0e1a;
+    font-weight: 700;
+    box-shadow: 0 0 20px rgba(99,179,237,0.3);
+  }
+  .algo-tab .algo-short { display: block; font-size: 16px; font-weight: 700; font-family: var(--display); }
+  .algo-tab .algo-full { display: block; font-size: 10px; margin-top: 2px; opacity: .7; }
+
+  /* MAIN GRID */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 1.5rem;
+    align-items: start;
+  }
+  @media(max-width: 800px) { .main-grid { grid-template-columns: 1fr; } }
+
+  /* PANEL */
+  .panel {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 1.5rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: .4;
+  }
+  .panel-label {
+    font-size: 10px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 1.2rem;
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+  }
+  .panel-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* FORM */
+  .field { margin-bottom: 1.1rem; }
+  .field label {
+    display: block;
+    font-size: 11px;
+    color: var(--text2);
+    letter-spacing: .06em;
+    margin-bottom: .4rem;
+  }
+  .field input, .field select {
+    width: 100%;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: .6rem .9rem;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    outline: none;
+    transition: border-color .2s;
+  }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
+  .field input::placeholder { color: var(--text3); }
+
+  .dir-group { display: flex; gap: .5rem; margin-top: .5rem; }
+  .dir-btn {
+    flex: 1;
+    padding: .5rem;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text2);
+    font-family: var(--mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all .2s;
+    text-align: center;
+  }
+  .dir-btn:hover { border-color: var(--border2); color: var(--text); }
+  .dir-btn.active { background: rgba(99,179,237,.15); border-color: var(--accent); color: var(--accent); }
+
+  .run-btn {
+    width: 100%;
+    padding: .85rem;
+    background: var(--accent);
+    color: #0a0e1a;
+    border: none;
+    border-radius: 10px;
+    font-family: var(--display);
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    letter-spacing: .05em;
+    transition: all .2s;
+    margin-top: .5rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .run-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: white;
+    opacity: 0;
+    transition: opacity .2s;
+  }
+  .run-btn:hover::after { opacity: .1; }
+  .run-btn:active { transform: scale(.98); }
+
+  .share-btn {
+    width: 100%;
+    padding: .65rem;
+    background: transparent;
+    color: var(--text2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all .2s;
+    margin-top: .5rem;
+  }
+  .share-btn:hover { border-color: var(--border2); color: var(--text); }
+
+  /* ALGO INFO */
+  .algo-info {
+    background: rgba(99,179,237,.07);
+    border: 1px solid rgba(99,179,237,.2);
+    border-radius: 10px;
+    padding: .9rem 1rem;
+    font-size: 11px;
+    color: var(--text2);
+    line-height: 1.7;
+    margin-bottom: 1rem;
+  }
+  .algo-info strong { color: var(--accent); font-weight: 700; }
+
+  /* RESULTS */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: .75rem;
+    margin-bottom: 1.5rem;
+  }
+  .stat {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1rem 1.1rem;
+    text-align: center;
+  }
+  .stat-label { font-size: 10px; color: var(--text2); letter-spacing: .08em; margin-bottom: .4rem; }
+  .stat-value { font-family: var(--display); font-size: 28px; font-weight: 800; color: var(--accent); }
+  .stat-value.green { color: var(--accent3); }
+  .stat-value.amber { color: var(--accent2); }
+  .stat-unit { font-size: 10px; color: var(--text3); margin-top: 2px; }
+
+  /* CHART */
+  .chart-wrap {
+    position: relative;
+    width: 100%;
+    height: 340px;
+  }
+
+  /* PLAYBACK */
+  .playback {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    margin-top: 1rem;
+    flex-wrap: wrap;
+  }
+  .pb-btn {
+    padding: .45rem .9rem;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all .2s;
+  }
+  .pb-btn:hover { border-color: var(--border2); }
+  .pb-btn.play { background: var(--accent); color: #0a0e1a; border-color: transparent; font-weight: 700; }
+  .pb-btn.play:hover { box-shadow: 0 0 15px rgba(99,179,237,.4); }
+  .speed-label { font-size: 11px; color: var(--text2); }
+  .step-counter { font-size: 11px; color: var(--text2); margin-left: auto; font-family: var(--mono); }
+  input[type=range] { accent-color: var(--accent); cursor: pointer; }
+
+  /* SEQUENCE */
+  .seq-section { margin-top: 1.5rem; }
+  .seq-label { font-size: 10px; letter-spacing: .12em; color: var(--text2); margin-bottom: .6rem; }
+  .seq-pills { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .pill {
+    padding: .25rem .7rem;
+    border-radius: 999px;
+    font-size: 11px;
+    font-family: var(--mono);
+    border: 1px solid var(--border);
+    color: var(--text2);
+    background: var(--bg3);
+    transition: all .3s;
+    position: relative;
+  }
+  .pill.visited { background: rgba(99,179,237,.15); border-color: var(--accent); color: var(--accent); }
+  .pill.current { background: var(--accent2); border-color: var(--accent2); color: #0a0e1a; font-weight: 700; transform: scale(1.1); }
+  .pill.head { background: var(--accent3); border-color: var(--accent3); color: #0a0e1a; font-weight: 700; }
+
+  /* COMPARISON */
+  .compare-section { margin-top: 2rem; }
+  .compare-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .compare-table th {
+    text-align: left;
+    padding: .6rem 1rem;
+    font-size: 10px;
+    letter-spacing: .1em;
+    color: var(--text2);
+    border-bottom: 1px solid var(--border);
+    font-weight: 400;
+  }
+  .compare-table td {
+    padding: .7rem 1rem;
+    border-bottom: 1px solid rgba(99,179,237,.05);
+    font-family: var(--mono);
+  }
+  .compare-table tr:hover td { background: var(--bg3); }
+  .compare-table tr.best td { color: var(--accent3); }
+  .compare-table tr.active-row td { color: var(--accent); font-weight: 700; }
+  .bar-cell { min-width: 120px; }
+  .bar-bg { background: var(--bg3); border-radius: 4px; height: 6px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; background: var(--accent); transition: width .5s; }
+  .bar-fill.green { background: var(--accent3); }
+
+  /* TOAST */
+  #toast {
+    position: fixed;
+    bottom: 2rem;
+    right: 2rem;
+    background: var(--accent3);
+    color: #0a0e1a;
+    padding: .7rem 1.4rem;
+    border-radius: 10px;
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: all .3s;
+    pointer-events: none;
+    z-index: 999;
+  }
+  #toast.show { opacity: 1; transform: translateY(0); }
+
+  /* DIR FIELD hidden by default */
+  #dirField { display: none; }
+  #dirField.visible { display: block; }
+
+  .hidden { display: none !important; }
+  #resultsArea { animation: fadeIn .4s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="badge">Operating Systems — Storage Management</div>
+    <h1>Disk Scheduling<br/>Simulator</h1>
+    <p class="subtitle">Visualize & compare FCFS · SSTF · SCAN · C-SCAN algorithms</p>
+  </header>
+
+  <!-- ALGO TABS -->
+  <div class="algo-tabs">
+    <button class="algo-tab active" onclick="selectAlgo('FCFS',this)">
+      <span class="algo-short">FCFS</span>
+      <span class="algo-full">First Come First Serve</span>
+    </button>
+    <button class="algo-tab" onclick="selectAlgo('SSTF',this)">
+      <span class="algo-short">SSTF</span>
+      <span class="algo-full">Shortest Seek Time First</span>
+    </button>
+    <button class="algo-tab" onclick="selectAlgo('SCAN',this)">
+      <span class="algo-short">SCAN</span>
+      <span class="algo-full">Elevator Algorithm</span>
+    </button>
+    <button class="algo-tab" onclick="selectAlgo('C-SCAN',this)">
+      <span class="algo-short">C-SCAN</span>
+      <span class="algo-full">Circular SCAN</span>
+    </button>
+  </div>
+
+  <div class="main-grid">
+    <!-- LEFT PANEL: INPUT -->
+    <div>
+      <div class="panel">
+        <div class="panel-label">Configuration</div>
+
+        <div class="algo-info" id="algoInfo">
+          <strong>FCFS</strong> — Services requests in the order they arrive. Simple but may cause large seek distances. No starvation, but poor performance.
+        </div>
+
+        <div class="field">
+          <label>DISK SIZE (total cylinders)</label>
+          <input type="number" id="diskSize" value="200" min="10" max="2000" placeholder="e.g. 200"/>
+        </div>
+        <div class="field">
+          <label>INITIAL HEAD POSITION</label>
+          <input type="number" id="headPos" value="53" min="0" placeholder="e.g. 53"/>
+        </div>
+        <div class="field">
+          <label>REQUEST QUEUE (comma-separated)</label>
+          <input type="text" id="reqQueue" value="98,183,37,122,14,124,65,67" placeholder="e.g. 98,183,37,122"/>
+        </div>
+
+        <div class="field" id="dirField">
+          <label>INITIAL HEAD DIRECTION</label>
+          <div class="dir-group">
+            <button class="dir-btn active" id="dirHigh" onclick="setDir('high')">▲ High</button>
+            <button class="dir-btn" id="dirLow" onclick="setDir('low')">▼ Low</button>
+          </div>
+        </div>
+
+        <button class="run-btn" onclick="runSim()">▶ Run Simulation</button>
+        <button class="share-btn" onclick="shareURL()">⇗ Share Simulation Link</button>
+      </div>
+    </div>
+
+    <!-- RIGHT PANEL: RESULTS -->
+    <div>
+      <div class="panel" id="placeholder">
+        <div style="text-align:center;padding:4rem 2rem;color:var(--text3)">
+          <div style="font-size:40px;margin-bottom:1rem;opacity:.3">◎</div>
+          <div style="font-size:13px;line-height:1.8">Configure parameters on the left<br/>and click <strong style="color:var(--text2)">Run Simulation</strong> to begin.</div>
+        </div>
+      </div>
+
+      <div id="resultsArea" class="hidden">
+        <!-- STATS -->
+        <div class="stats-row">
+          <div class="stat">
+            <div class="stat-label">ALGORITHM</div>
+            <div class="stat-value" id="sAlgo" style="font-size:20px">—</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">TOTAL SEEK DIST.</div>
+            <div class="stat-value amber" id="sSeek">—</div>
+            <div class="stat-unit">cylinders</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">AVG PER REQUEST</div>
+            <div class="stat-value green" id="sAvg">—</div>
+            <div class="stat-unit">cylinders</div>
+          </div>
+        </div>
+
+        <!-- CHART -->
+        <div class="panel">
+          <div class="panel-label">Seek Head Movement Visualization</div>
+          <div class="chart-wrap">
+            <canvas id="seekChart" role="img" aria-label="Line chart showing disk seek head movement across cylinder positions"></canvas>
+          </div>
+          <div class="playback">
+            <button class="pb-btn" onclick="stepBack()">◀ Prev</button>
+            <button class="pb-btn play" id="playBtn" onclick="togglePlay()">▶ Play</button>
+            <button class="pb-btn" onclick="stepFwd()">Next ▶</button>
+            <span class="speed-label">Speed:</span>
+            <input type="range" min="1" max="5" value="3" id="speedSlider" step="1" style="width:70px"/>
+            <span id="speedVal" style="font-size:11px;color:var(--text2)">3x</span>
+            <span class="step-counter" id="stepCounter">Step 0 / 0</span>
+          </div>
+        </div>
+
+        <!-- SERVICE ORDER -->
+        <div class="panel seq-section">
+          <div class="panel-label">Service Order</div>
+          <div class="seq-pills" id="seqPills"></div>
+        </div>
+
+        <!-- COMPARISON TABLE -->
+        <div class="panel compare-section">
+          <div class="panel-label">All Algorithms Comparison</div>
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th>Algorithm</th>
+                <th>Seek Distance</th>
+                <th>Avg/Request</th>
+                <th>Relative Performance</th>
+              </tr>
+            </thead>
+            <tbody id="compareBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast">Link copied to clipboard!</div>
+
+<script>
+// ─── STATE ───────────────────────────────────────────────────
+let currentAlgo = 'FCFS';
+let headDir = 'high';
+let simSteps = [];
+let currentStep = 0;
+let chartInstance = null;
+let playTimer = null;
+
+const algoInfoMap = {
+  'FCFS': '<strong>FCFS</strong> — Services requests in the order they arrive. Simple but may cause large seek distances. No starvation but poor throughput.',
+  'SSTF': '<strong>SSTF</strong> — Always picks the closest request to the current head position. Reduces seek time but can cause starvation of distant requests.',
+  'SCAN': '<strong>SCAN</strong> — Head moves in one direction servicing all requests until the end, then reverses. Like an elevator. Efficient with moderate fairness.',
+  'C-SCAN': '<strong>C-SCAN</strong> — Like SCAN but jumps back to cylinder 0 after reaching the end without servicing requests on the return. More uniform wait times.'
+};
+
+// ─── ALGO SELECTION ──────────────────────────────────────────
+function selectAlgo(a, el) {
+  currentAlgo = a;
+  document.querySelectorAll('.algo-tab').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('algoInfo').innerHTML = algoInfoMap[a];
+  const needsDir = ['SCAN','C-SCAN'].includes(a);
+  document.getElementById('dirField').className = needsDir ? 'field visible' : 'field';
+}
+
+function setDir(d) {
+  headDir = d;
+  document.getElementById('dirHigh').className = 'dir-btn' + (d==='high'?' active':'');
+  document.getElementById('dirLow').className = 'dir-btn' + (d==='low'?' active':'');
+}
+
+// ─── ALGORITHMS ──────────────────────────────────────────────
+function parseReq() {
+  return document.getElementById('reqQueue').value
+    .split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n) && n >= 0);
+}
+
+function calcFCFS(head, req) {
+  return [head, ...req];
+}
+
+function calcSSF(head, req) {
+  let rem = [...req], cur = head, order = [head];
+  while (rem.length) {
+    let idx = rem.reduce((b, v, i) => Math.abs(v-cur) < Math.abs(rem[b]-cur) ? i : b, 0);
+    cur = rem.splice(idx, 1)[0];
+    order.push(cur);
+  }
+  return order;
+}
+
+function calcSCAN(head, req, size, dir) {
+  let order = [head];
+  let left = req.filter(r => r < head).sort((a,b) => b-a);
+  let right = req.filter(r => r >= head).sort((a,b) => a-b);
+  if (dir === 'high') {
+    right.forEach(r => order.push(r));
+    order.push(size - 1);
+    left.forEach(r => order.push(r));
+  } else {
+    left.forEach(r => order.push(r));
+    order.push(0);
+    right.forEach(r => order.push(r));
+  }
+  return order;
+}
+
+function calcCSCAN(head, req, size, dir) {
+  let order = [head];
+  let left = req.filter(r => r < head).sort((a,b) => a-b);
+  let right = req.filter(r => r >= head).sort((a,b) => a-b);
+  if (dir === 'high') {
+    right.forEach(r => order.push(r));
+    order.push(size - 1);
+    order.push(0);
+    left.forEach(r => order.push(r));
+  } else {
+    left.forEach(r => order.push(r));
+    order.push(0);
+    order.push(size - 1);
+    right.forEach(r => order.push(r));
+  }
+  return order;
+}
+
+function getSteps() {
+  const head = parseInt(document.getElementById('headPos').value);
+  const size = parseInt(document.getElementById('diskSize').value);
+  const req = parseReq();
+  if (!req.length || isNaN(head) || isNaN(size)) return null;
+  switch (currentAlgo) {
+    case 'FCFS':  return calcFCFS(head, req);
+    case 'SSTF':  return calcSSF(head, req);
+    case 'SCAN':  return calcSCAN(head, req, size, headDir);
+    case 'C-SCAN': return calcCSCAN(head, req, size, headDir);
+  }
+}
+
+function seekDist(steps) {
+  let d = 0;
+  for (let i = 1; i < steps.length; i++) d += Math.abs(steps[i] - steps[i-1]);
+  return d;
+}
+
+// ─── RUN ─────────────────────────────────────────────────────
+function runSim() {
+  const steps = getSteps();
+  if (!steps) { alert('Please check your inputs — disk size, head position, and request queue must be valid.'); return; }
+  simSteps = steps;
+  currentStep = steps.length - 1;
+
+  const req = parseReq();
+  const dist = seekDist(steps);
+  const avg = (dist / req.length).toFixed(1);
+
+  document.getElementById('sAlgo').textContent = currentAlgo;
+  document.getElementById('sSeek').textContent = dist;
+  document.getElementById('sAvg').textContent = avg;
+
+  document.getElementById('placeholder').classList.add('hidden');
+  document.getElementById('resultsArea').classList.remove('hidden');
+
+  stopPlay();
+  renderChart(currentStep);
+  renderPills();
+  updateCounter();
+  renderCompare();
+}
+
+// ─── CHART ───────────────────────────────────────────────────
+function renderChart(upTo) {
+  const size = parseInt(document.getElementById('diskSize').value);
+  const labels = simSteps.slice(0, upTo+1).map((_, i) => 'Step ' + i);
+  const data = simSteps.slice(0, upTo+1);
+
+  if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+  const ctx = document.getElementById('seekChart').getContext('2d');
+
+  chartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Head Position',
+        data,
+        borderColor: '#63b3ed',
+        pointBackgroundColor: data.map((_, i) => i === data.length-1 ? '#f6ad55' : '#63b3ed'),
+        pointRadius: data.map((_, i) => i === data.length-1 ? 7 : 4),
+        pointBorderColor: 'transparent',
+        borderWidth: 2.5,
+        tension: 0,
+        fill: false
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 250 },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1a2235',
+          borderColor: 'rgba(99,179,237,.3)',
+          borderWidth: 1,
+          titleColor: '#94a3b8',
+          bodyColor: '#63b3ed',
+          callbacks: { label: ctx => 'Cylinder: ' + ctx.parsed.y }
+        }
+      },
+      scales: {
+        y: {
+          min: 0, max: size - 1,
+          title: { display: true, text: 'Cylinder Position', color: '#94a3b8', font: { size: 11, family: "'Space Mono'" } },
+          ticks: { color: '#4a5568', font: { size: 10 } },
+          grid: { color: 'rgba(99,179,237,0.06)' }
+        },
+        x: {
+          title: { display: true, text: 'Service Step', color: '#94a3b8', font: { size: 11, family: "'Space Mono'" } },
+          ticks: { color: '#4a5568', font: { size: 10 }, autoSkip: true, maxTicksLimit: 14 },
+          grid: { color: 'rgba(99,179,237,0.04)' }
+        }
+      }
+    }
+  });
+}
+
+// ─── PILLS ───────────────────────────────────────────────────
+function renderPills() {
+  const container = document.getElementById('seqPills');
+  container.innerHTML = '';
+  const head = parseInt(document.getElementById('headPos').value);
+  const pill0 = document.createElement('span');
+  pill0.className = 'pill head';
+  pill0.textContent = head + ' ★';
+  container.appendChild(pill0);
+
+  simSteps.slice(1).forEach((s, i) => {
+    const step = i + 1;
+    const pill = document.createElement('span');
+    pill.className = 'pill' + (step < currentStep ? ' visited' : step === currentStep ? ' current' : '');
+    pill.textContent = s;
+    container.appendChild(pill);
+  });
+}
+
+// ─── COMPARE TABLE ───────────────────────────────────────────
+function renderCompare() {
+  const head = parseInt(document.getElementById('headPos').value);
+  const size = parseInt(document.getElementById('diskSize').value);
+  const req = parseReq();
+  const algos = ['FCFS','SSTF','SCAN','C-SCAN'];
+  const results = algos.map(a => {
+    let steps;
+    switch(a) {
+      case 'FCFS':  steps = calcFCFS(head, req); break;
+      case 'SSTF':  steps = calcSSF(head, req); break;
+      case 'SCAN':  steps = calcSCAN(head, req, size, headDir); break;
+      case 'C-SCAN': steps = calcCSCAN(head, req, size, headDir); break;
+    }
+    const d = seekDist(steps);
+    return { algo: a, dist: d, avg: (d/req.length).toFixed(1) };
+  });
+
+  const maxDist = Math.max(...results.map(r => r.dist));
+  const minDist = Math.min(...results.map(r => r.dist));
+  const tbody = document.getElementById('compareBody');
+  tbody.innerHTML = '';
+
+  results.forEach(r => {
+    const isBest = r.dist === minDist;
+    const isCurrent = r.algo === currentAlgo;
+    const pct = Math.round((r.dist / maxDist) * 100);
+    const tr = document.createElement('tr');
+    tr.className = isCurrent ? 'active-row' : isBest ? 'best' : '';
+    tr.innerHTML = `
+      <td>${r.algo}${isBest ? ' ✦' : ''}${isCurrent ? ' ◀' : ''}</td>
+      <td>${r.dist}</td>
+      <td>${r.avg}</td>
+      <td class="bar-cell">
+        <div class="bar-bg">
+          <div class="bar-fill${isBest?' green':''}" style="width:${pct}%"></div>
+        </div>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+// ─── PLAYBACK ────────────────────────────────────────────────
+function stepFwd() {
+  if (currentStep < simSteps.length - 1) {
+    currentStep++;
+    renderChart(currentStep);
+    renderPills();
+    updateCounter();
+    if (currentStep === simSteps.length - 1) stopPlay();
+  }
+}
+
+function stepBack() {
+  if (currentStep > 0) {
+    currentStep--;
+    renderChart(currentStep);
+    renderPills();
+    updateCounter();
+  }
+}
+
+function updateCounter() {
+  document.getElementById('stepCounter').textContent = `Step ${currentStep} / ${simSteps.length - 1}`;
+}
+
+function togglePlay() {
+  if (playTimer) { stopPlay(); return; }
+  if (currentStep >= simSteps.length - 1) currentStep = 0;
+  document.getElementById('playBtn').textContent = '‖ Pause';
+  document.getElementById('playBtn').classList.add('play');
+  const speeds = [700, 450, 280, 170, 90];
+  const spd = parseInt(document.getElementById('speedSlider').value);
+  playTimer = setInterval(() => { if (currentStep >= simSteps.length - 1) { stopPlay(); return; } stepFwd(); }, speeds[spd-1]);
+}
+
+function stopPlay() {
+  if (playTimer) { clearInterval(playTimer); playTimer = null; }
+  const btn = document.getElementById('playBtn');
+  btn.textContent = '▶ Play';
+}
+
+document.getElementById('speedSlider').addEventListener('input', function() {
+  document.getElementById('speedVal').textContent = this.value + 'x';
+  if (playTimer) { stopPlay(); togglePlay(); }
+});
+
+// ─── SHARE ───────────────────────────────────────────────────
+function shareURL() {
+  const params = new URLSearchParams({
+    algo: currentAlgo,
+    head: document.getElementById('headPos').value,
+    size: document.getElementById('diskSize').value,
+    queue: document.getElementById('reqQueue').value,
+    dir: headDir
+  });
+  const url = window.location.href.split('?')[0] + '?' + params.toString();
+  navigator.clipboard.writeText(url).then(() => {
+    const t = document.getElementById('toast');
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2500);
+  });
+}
+
+// ─── LOAD FROM URL ───────────────────────────────────────────
+(function initFromURL() {
+  const p = new URLSearchParams(window.location.search);
+  if (p.get('head')) document.getElementById('headPos').value = p.get('head');
+  if (p.get('size')) document.getElementById('diskSize').value = p.get('size');
+  if (p.get('queue')) document.getElementById('reqQueue').value = p.get('queue');
+  if (p.get('dir')) setDir(p.get('dir'));
+  if (p.get('algo')) {
+    const a = p.get('algo');
+    document.querySelectorAll('.algo-tab').forEach(btn => {
+      const shortEl = btn.querySelector('.algo-short');
+      if (shortEl && shortEl.textContent === a) selectAlgo(a, btn);
+    });
+    setTimeout(runSim, 200);
+  }
+})();
+</script>
+</body>
+</html>
